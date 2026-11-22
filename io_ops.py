@@ -98,7 +98,7 @@ def addObjToMapExport(
 			)
 			mapping.cleanTargetObj(target, targetObj)
 			if err != 1:
-				raise Exception("stuc map export target add failed")
+				raise Exception(f"stuc map export failed, unable to export target {obj.name}")
 			return
 	idxAttribs = mapping.createMatIdxAttrib(obj.data) #type:ignore
 	stucObj = meshUtils.formatAsStucObj(
@@ -114,7 +114,7 @@ def addObjToMapExport(
 		ctypes.pointer(idxAttribs)
 	)
 	if err != 1:
-		raise Exception("stuc map export obj add failed")
+		raise Exception(f"stuc map export obj add failed for obj {obj.name}")
 
 def addToMapExport(context : bpy.types.Context, handle : stuc.StucMapExport) -> None:
 	depsgraph = context.evaluated_depsgraph_get()
@@ -638,7 +638,7 @@ class STUC_OT_StucSceneCache(bpy.types.Operator):
 			)
 			mapping.mapToTargetsInScene(context, selOnly = False, exportCtx = shmCtxPtr)
 			err = stucLib.stucBlenderSceneExportDestroy(shmCtxPtr)
-			shmClient.wait(8)
+			shmClient.wait(32)
 			if err != 1:
 				raise Exception()
 			sceneCache.linkCache(context, filepath)

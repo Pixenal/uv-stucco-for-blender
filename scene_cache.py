@@ -75,6 +75,7 @@ def importQuery(shmCtx: ctypes.c_void_p, expectDesc: stuc.ShmDesc) -> Query:
 
 def sceneImport(shmCtx: ctypes.c_void_p) -> None:
 	relevant: list[bpy.types.Object] = []
+	i = 0
 	while True:
 		query = importQuery(shmCtx, stuc.ShmDesc.OBJ)
 		if query.close:
@@ -84,6 +85,7 @@ def sceneImport(shmCtx: ctypes.c_void_p) -> None:
 		if err != 1:
 			raise Exception()
 		name = ctypes.cast(nameUtf8, ctypes.c_char_p).value.decode('utf-8')#type:ignore
+		print(f"importing target {name}, idx is {i}")
 		query = importQuery(shmCtx, stuc.ShmDesc.CRC)
 		if query.close:
 			break
@@ -125,6 +127,7 @@ def sceneImport(shmCtx: ctypes.c_void_p) -> None:
 			)
 			if err != 1:
 				raise Exception()
+			i += 1
 			continue
 
 		stucMesh = stuc.StucMesh()
@@ -156,6 +159,7 @@ def sceneImport(shmCtx: ctypes.c_void_p) -> None:
 			crc
 		)
 		relevant.append(obj)
+		i += 1
 	stucCol = mapping.getStucCol(bpy.context)
 	for obj in stucCol.objects:
 		if obj not in relevant:
@@ -168,7 +172,8 @@ def sceneImportToFile(shmName: str, shmServer: str) -> None:
 		sceneImport(shmCtxPtr)
 		sceneImportDestroy(shmCtxPtr)
 		bpy.ops.wm.save_mainfile(filepath = client.createCachePath(shmServer))
-	except Exception:
+	except Exception as e:
+		print(e)
 		pass
 	bpy.ops.wm.quit_blender()
 
@@ -217,8 +222,13 @@ def getTargetInCache(
 	return None
 
 def correctCacheLib() -> None:
+	filename = bpy.path.display_name_from_filepath(bpy.data.filepath)
 	for lib in bpy.data.libraries:
-		if client.cacheFolder in lib.name:
+		#'in' rather than '==' to cache .blend1
+		if f"{client.cacheFolder}_{filename}.blend" in lib.name:
+			if lib.name[-1] == '1':
+				#this shouldn't happen
+				print("STUC WARNING: linked cache is .blend1 not .blend???")
 			newPath = os.path.abspath(client.createCachePath(bpy.data.filepath))
 			oldPath = os.path.abspath(lib.filepath)
 			if newPath == oldPath:

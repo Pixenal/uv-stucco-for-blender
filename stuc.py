@@ -254,6 +254,7 @@ class StucMapArrEntry(ctypes.Structure):
 		("wMode", ctypes.c_int),
 		("wScale", ctypes.c_float),
 		("receiveLen", ctypes.c_float),
+		("scaleMapUv", ctypes.c_bool),
 		("matIdx", ctypes.c_byte)
 	]
 

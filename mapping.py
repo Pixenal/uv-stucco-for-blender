@@ -87,7 +87,8 @@ def createMapArr(
 	commonAttribs : ctypes.Array[ctypes.Array[stuc.StucBlendOptArr]],
 	wMode: int,
 	wScale: float,
-	receiveLen: float
+	receiveLen: float,
+	scaleMapUv: bool
 ) -> stuc.StucMapArr | None:
 	targetMats = utils.getMatsInStucMats(context, meshEval)
 	targetMatCount = len(targetMats)
@@ -107,6 +108,7 @@ def createMapArr(
 		mapArr.pArr[i].wMode = wMode
 		mapArr.pArr[i].wScale = wScale
 		mapArr.pArr[i].receiveLen = receiveLen
+		mapArr.pArr[i].scaleMapUv = scaleMapUv
 		i += 1
 	mapArr.count = targetMatCount
 	return mapArr
@@ -169,7 +171,8 @@ def prepTargetForMapping(
 		commonAttribs,
 		int(target.wMode),
 		target.wScale,
-		target.receiveLen
+		target.receiveLen,
+		target.scaleMapUv
 	)
 	if not mapArr:
 		return None
@@ -237,6 +240,7 @@ def pushMappingJobToQueue(
 		int(target.wMode),
 		ctypes.c_float(target.wScale),
 		ctypes.c_float(target.receiveLen),
+		ctypes.c_bool(target.scaleMapUv),
 		ctypes.pointer(crc)
 	)
 	if err != 1:

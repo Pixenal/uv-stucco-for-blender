@@ -193,6 +193,7 @@ PixErr stucBlenderCrcFromTarget(
 	StucWMode wMode,
 	float wScale,
 	float receiveLen,
+	bool scaleMapUv,
 	uint64_t *pCrc
 );
 STUC_BLENDER_EXPORT

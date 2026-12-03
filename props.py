@@ -227,6 +227,7 @@ class StucTarget(bpy.types.PropertyGroup):
 	activeAttribIdx : bpy.props.IntProperty()#type:ignore
 	id : bpy.props.IntProperty()#type:ignore
 	dirty : bpy.props.BoolProperty()#type:ignore
+	scaleMapUv : bpy.props.BoolProperty(default = False)#type:ignore
 	wMode : bpy.props.EnumProperty(default = '1', items = wModeEnum)#type:ignore
 	wScale : bpy.props.FloatProperty(default = 1.0)#type:ignore
 	receiveLen : bpy.props.FloatProperty(default = -1.0)#type:ignore

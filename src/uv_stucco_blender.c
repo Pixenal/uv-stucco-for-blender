@@ -289,6 +289,7 @@ PixErr stucBlenderCrcFromTarget(
 	StucWMode wMode,
 	F32 wScale,
 	F32 receiveLen,
+	bool scaleMapUv,
 	U64 *pCrc
 ) {
 	PixErr err = PIX_ERR_SUCCESS;
@@ -302,6 +303,7 @@ PixErr stucBlenderCrcFromTarget(
 	crc64Contrib(pCrc, sizeof(wMode), &wMode);
 	crc64Contrib(pCrc, sizeof(wScale), &wScale);
 	crc64Contrib(pCrc, sizeof(receiveLen), &receiveLen);
+	crc64Contrib(pCrc, sizeof(scaleMapUv), &scaleMapUv);
 
 	crc64Contrib(pCrc, sizeof(pIdxAttribArr->count), &pIdxAttribArr->count);
 	for (I32 i = 0; i < pIdxAttribArr->count; ++i) {

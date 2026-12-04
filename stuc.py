@@ -359,6 +359,7 @@ class ShmDesc(enum.Enum):
 	IDX_ATTRIB = 13
 	IDX_ATTRIB_DATA = 14
 	BOOL = 15
+	UV_SCALE = 16
 
 class PixthJobInfo(ctypes.Structure):
 	_fields_ = [

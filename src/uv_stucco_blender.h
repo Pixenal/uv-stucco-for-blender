@@ -130,6 +130,7 @@ PixErr stucBlenderMapToMesh(
 	StucAttribIndexedArr *pInIndexedAttribs,
 	StucMesh *pOutMesh,
 	StucAttribIndexedArr *pOutIndexedAttribs,
+	PixtyV2_F32 *pUvScaleOut,
 	int32_t *pPushedJobs,
 	bool triangulate
 );
@@ -265,7 +266,8 @@ typedef enum ShmDesc {
 	STUCB_SHM_IDX_ATTRIB_ARR,
 	STUCB_SHM_IDX_ATTRIB,
 	STUCB_SHM_IDX_ATTRIB_DATA,
-	STUCB_SHM_BOOL
+	STUCB_SHM_BOOL,
+	STUCB_SHM_UV_SCALE
 } ShmDesc;
 
 STUC_BLENDER_EXPORT
@@ -287,13 +289,16 @@ PixErr stucBlenderSceneExportObj(
 	PixioShmCtx *pShmCtx,
 	const char *pName,
 	U64 crc,
-	const StucObject *pObj
+	const StucObject *pObj,
+	PixtyV2_F32 uvScaleOut
 );
 STUC_BLENDER_EXPORT
 PixErr stucBlenderSceneExportIdxAttribs(
 	PixioShmCtx *pShmCtx,
 	const StucAttribIndexedArr *pArr
 );
+STUC_BLENDER_EXPORT
+PixErr stucBlenderSceneImportV2F32(PixioShmCtx *pShmCtx, PixtyV2_F32 *pVal);
 STUC_BLENDER_EXPORT
 PixErr stucBlenderSceneImportStr(PixioShmCtx *pShmCtx, char *pStr);
 STUC_BLENDER_EXPORT

@@ -833,6 +833,7 @@ PixErr stucBlenderMapToMesh(
 	StucAttribIndexedArr *pInIndexedAttribs,
 	StucMesh *pOutMesh,
 	StucAttribIndexedArr *pOutIndexedAttribs,
+	PixtyV2_F32 *pUvScaleOut,
 	I32 *pPushedJobs,
 	bool triangulate
 ) {
@@ -843,6 +844,7 @@ PixErr stucBlenderMapToMesh(
 		pMapArr,
 		pMesh, pInIndexedAttribs,
 		pOutMesh, pOutIndexedAttribs,
+		pUvScaleOut,
 		triangulate
 	);
 	PIX_ERR_RETURN_IFNOT(err, "");
@@ -1327,7 +1329,8 @@ PixErr stucBlenderSceneExportObj(
 	PixioShmCtx *pShmCtx,
 	const char *pName,
 	U64 crc,
-	const StucObject *pObj
+	const StucObject *pObj,
+	PixtyV2_F32 uvScaleOut
 ) {
 	PixErr err = PIX_ERR_SUCCESS;
 	PIX_ERR_RETURN_IFNOT_COND(
@@ -1350,6 +1353,8 @@ PixErr stucBlenderSceneExportObj(
 	if (crcOnly) {
 		return err;
 	}
+	err = pixioShmSend(pShmCtx, sizeof(PixtyV2_F32), STUCB_SHM_UV_SCALE, &uvScaleOut);
+	PIX_ERR_RETURN_IFNOT(err, "");
 	err = stucBlenderSceneExportMesh(pShmCtx, (StucMesh *)pObj->pData);
 	PIX_ERR_RETURN_IFNOT(err, "");
 	return err;
@@ -1382,6 +1387,13 @@ PixErr stucBlenderSceneExportIdxAttribs(
 		);
 		PIX_ERR_RETURN_IFNOT(err, "");
 	}
+	return err;
+}
+
+PixErr stucBlenderSceneImportV2F32(PixioShmCtx *pShmCtx, PixtyV2_F32 *pVal) {
+	PixErr err = PIX_ERR_SUCCESS;
+	err = pixioShmReceive(pShmCtx, pVal);
+	PIX_ERR_RETURN_IFNOT(err, "");
 	return err;
 }
 

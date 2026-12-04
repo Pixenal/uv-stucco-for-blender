@@ -44,6 +44,7 @@ class MappingInfo:
 		self.stucObj = stucObj
 		self.inIndexedArr = inIndexedArr
 		self.editMode = editMode
+		self.uvScaleOut : stuc.StucVec2 = stuc.StucVec2(1.0, 1.0)
 
 class TargetJob: 
 	done = False
@@ -282,6 +283,7 @@ def pushMappingJobToQueue(
 		ctypes.pointer(info.inIndexedArr),
 		ctypes.pointer(workMesh),
 		ctypes.pointer(outIndexedAttribs),
+		ctypes.c_void_p() if target.scaleMapUv else ctypes.pointer(info.uvScaleOut),
 		ctypes.pointer(pushedJobs),
 		ctypes.c_bool(not exportCtx)
 	)
@@ -311,7 +313,8 @@ def addOrUpdateBlendMesh(
 	stucObj: stuc.StucObject,
 	idxAttribs: stuc.StucAttribIndexedArr,
 	name: str,
-	crc: ctypes.c_uint64
+	crc: ctypes.c_uint64,
+	uvScale: stuc.StucVec2
 ) -> bpy.types.Object:
 	objName = f"{name}.Stuc"
 	obj = bpy.data.objects.get(objName, None)
@@ -330,6 +333,7 @@ def addOrUpdateBlendMesh(
 		bpy.data.meshes.remove(meshOld)
 	obj.stucCrc = str(crc.value)#type:ignore
 	utils.setBlenderMatrix(obj.matrix_world, stucObj.transform)
+	obj["stucUvScale"] = (uvScale.x, uvScale.y)
 	stucMeshPtr = ctypes.cast(stucObj.pData, ctypes.POINTER(stuc.StucMesh))
 	meshUtils.copyStucMeshToBlenderMesh(
 		stucLib,
@@ -377,7 +381,7 @@ def waitForAndCopyOutMeshes(
 				print(f"Stuc python, map to mesh failed on obj {item.info.objEval.name}, skipping")
 			elif not item.outMesh.faceCount:
 				#outmesh is empty
-				if (item.outMesh.cornerCount or item.outMesh.vertCount):
+				if item.outMesh.cornerCount or item.outMesh.vertCount:
 					raise Exception("out-mesh is invalid")
 			elif exportCtx:
 				stucObj = stuc.StucObject()
@@ -390,7 +394,8 @@ def waitForAndCopyOutMeshes(
 					exportCtx,
 					item.info.objEval.name.encode('utf-8'),
 					item.crc,
-					ctypes.pointer(stucObj)
+					ctypes.pointer(stucObj),
+					item.info.uvScaleOut#TODO remove arg when uvScaleOut is added to mesh attribs
 				)
 				if err != 1:
 					raise Exception()

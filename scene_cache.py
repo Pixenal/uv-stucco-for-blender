@@ -130,6 +130,14 @@ def sceneImport(shmCtx: ctypes.c_void_p) -> None:
 			i += 1
 			continue
 
+		query = importQuery(shmCtx, stuc.ShmDesc.UV_SCALE)
+		if query.close:
+			break
+		uvScale = stuc.StucVec2(1.0, 1.0)
+		err = stucLib.stucBlenderSceneImportV2F32(shmCtx, ctypes.pointer(uvScale))
+		if err != 1:
+			raise Exception()
+		
 		stucMesh = stuc.StucMesh()
 		stucObj.pData = ctypes.cast(
 			ctypes.cast(ctypes.pointer(stucMesh), ctypes.c_void_p),
@@ -156,7 +164,8 @@ def sceneImport(shmCtx: ctypes.c_void_p) -> None:
 			stucObj,
 			idxAttribs,
 			name,
-			crc
+			crc,
+			uvScale
 		)
 		relevant.append(obj)
 		i += 1

@@ -360,6 +360,10 @@ class ShmDesc(enum.Enum):
 	IDX_ATTRIB_DATA = 14
 	BOOL = 15
 	UV_SCALE = 16
+	MODE = 17
+	CHECK = 18
+	DONE = 19
+	SCRIPT = 20
 
 class PixthJobInfo(ctypes.Structure):
 	_fields_ = [

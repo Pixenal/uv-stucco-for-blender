@@ -151,16 +151,18 @@ def stucMatUpdate(self, context: bpy.types.Context) -> None:
 def relPathsUpdate(self, context: bpy.types.Context) -> None:
 	if not len(bpy.data.filepath):
 		return
-	for map in context.scene.stucMaps:#type:ignore
-		if self.relPaths:
-			map.dir.name = map.dir.name #update func will make relative
-		else:
+	if self.relPaths:
+		for map in context.scene.stucMaps:#type:ignore
+				map.dir.name = map.dir.name #update func will make relative
+		for dir in context.scene.stucDepDirs:#type:ignore
+				dir.name = dir.name
+		context.scene.stuc.cacheExportDir = context.scene.stuc.cacheExportDir#type:ignore
+	else:
+		for map in context.scene.stucMaps:#type:ignore
 			map.dir.name = bpy.path.abspath(map.dir.name)
-	for dir in context.scene.stucDepDirs:#type:ignore
-		if self.relPaths:
-			dir.name = dir.name #update func will make relative
-		else:
+		for dir in context.scene.stucDepDirs:#type:ignore
 			dir.name = bpy.path.abspath(dir.name)
+		context.scene.stuc.cacheExportDir = bpy.path.abspath(context.scene.stuc.cacheExportDir)#type:ignore
 
 def logEnabledUpdate(self, context: bpy.types.Context) -> None:
 	stucLib.stucBlenderLogEnableSet(self.logEnabled)
@@ -298,6 +300,14 @@ class StucProperties(bpy.types.PropertyGroup):
 	logEnabled : bpy.props.BoolProperty(default = False, update = logEnabledUpdate)#type:ignore
 	cachePassthrough : bpy.props.BoolProperty(default = True)#type:ignore
 	#breakPoint : bpy.props.BoolProperty(default = False)
+	cacheExport : bpy.props.BoolProperty(name = "Export", default = False)#type:ignore
+	cacheExportDir : bpy.props.StringProperty(
+		name = "Export Dir",
+		subtype = 'DIR_PATH',
+		update = stucDirUpdate
+	)#type:ignore
+	runCacheScript : bpy.props.BoolProperty(name = "Run Script", default = False)#type:ignore
+	cacheScript : bpy.props.PointerProperty(name = "Cache Script", type = bpy.types.Text)#type:ignore
 	
 class StucCommonAttribTableEntry(bpy.types.PropertyGroup):
 	mat : bpy.props.PointerProperty(type = bpy.types.Material)#type:ignore

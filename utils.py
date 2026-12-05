@@ -9,6 +9,10 @@ import mathutils
 from typing import Any, cast
 import pdb
 
+from . import c_lib
+stucLib = c_lib.stucLib
+from . import stuc
+
 def copyString(dest: bytes, src: str, maxLen: int) -> None:
 	length = len(src)
 	if (length > maxLen):
@@ -126,3 +130,14 @@ def getArea(type: str = 'VIEW_3D') -> bpy.types.Area | None:
 		if area.type == type:
 			return area
 	return None
+
+def sendMode(shmCtx: ctypes.c_void_p, mode: str) -> None:
+	modeUtf8 = mode.encode('utf-8')
+	err = stucLib.stucBlenderSceneExportStr(
+		shmCtx,
+		stuc.ShmDesc.MODE.value,
+		len(modeUtf8),
+		modeUtf8
+	)
+	if err != 1:
+		raise Exception()

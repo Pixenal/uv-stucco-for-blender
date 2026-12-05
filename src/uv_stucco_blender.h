@@ -267,7 +267,11 @@ typedef enum ShmDesc {
 	STUCB_SHM_IDX_ATTRIB,
 	STUCB_SHM_IDX_ATTRIB_DATA,
 	STUCB_SHM_BOOL,
-	STUCB_SHM_UV_SCALE
+	STUCB_SHM_UV_SCALE,
+	STUCB_SHM_MODE,
+	STUCB_SHM_CHECK,
+	STUCB_SHM_DONE,
+	STUCB_SHM_SCRIPT
 } ShmDesc;
 
 STUC_BLENDER_EXPORT
@@ -277,7 +281,14 @@ PixErr stucBlenderSceneExportInit(PixioShmCtx *pShmCtx, char *pName);
 STUC_BLENDER_EXPORT
 PixErr stucBlenderSceneImportInit(PixioShmCtx *pShmCtx, char *pName);
 STUC_BLENDER_EXPORT
-PixErr stucBlenderSceneExportStr(PixioShmCtx *pShmCtx, ShmDesc desc, const char *pName);
+PixErr stucBlenderSceneExportStr(
+	PixioShmCtx *pShmCtx,
+	ShmDesc desc,
+	I32 size,
+	const char *pName
+);
+STUC_BLENDER_EXPORT
+PixErr stucBlenderSceneExportCheck(PixioShmCtx *pShmCtx);
 STUC_BLENDER_EXPORT
 PixErr stucBlenderSceneExportCrc(PixioShmCtx *pShmCtx, U64 crc);
 STUC_BLENDER_EXPORT

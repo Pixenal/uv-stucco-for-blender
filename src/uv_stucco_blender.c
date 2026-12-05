@@ -1249,9 +1249,21 @@ PixErr stucBlenderSceneImportInit(PixioShmCtx *pShmCtx, char *pName) {
 	return err;
 }
 
-PixErr stucBlenderSceneExportStr(PixioShmCtx *pShmCtx, ShmDesc desc, const char *pName) {
+PixErr stucBlenderSceneExportStr(
+	PixioShmCtx *pShmCtx,
+	ShmDesc desc,
+	I32 size,
+	const char *pName
+) {
 	PixErr err = PIX_ERR_SUCCESS;
-	err = pixioShmSend(pShmCtx, (I32)strnlen(pName, pixioPathMaxGet()), desc, pName);
+	err = pixioShmSend(pShmCtx, size, desc, pName);
+	PIX_ERR_RETURN_IFNOT(err, "");
+	return err;
+}
+
+PixErr stucBlenderSceneExportCheck(PixioShmCtx *pShmCtx) {
+	PixErr err = PIX_ERR_SUCCESS;
+	err = pixioShmSend(pShmCtx, 0, STUCB_SHM_CHECK, NULL);
 	PIX_ERR_RETURN_IFNOT(err, "");
 	return err;
 }
@@ -1338,14 +1350,17 @@ PixErr stucBlenderSceneExportObj(
 		!pObj->pData || pObj->pData->type == STUC_OBJECT_DATA_MESH,
 		""
 	);
-	//max len of blend obj name is 64 as of writing (afaik
+	const char *mode = "obj";
+	err = pixioShmSend(pShmCtx, sizeof(mode), STUCB_SHM_MODE, mode);
+	PIX_ERR_RETURN_IFNOT(err, "");
+	//max len of blend obj name is 64 as of writing (afaik)
 	I32 nameLen = (I32)strnlen(pName, 64);
-	err = pixioShmSend(pShmCtx, nameLen, STUCB_SHM_OBJ, pName);
+	err = pixioShmSend(pShmCtx, nameLen, STUCB_SHM_NAME, pName);
 	PIX_ERR_RETURN_IFNOT(err, "");
 	err = stucBlenderSceneExportCrc(pShmCtx, crc);
 	PIX_ERR_RETURN_IFNOT(err, "");
 	bool crcOnly = !pObj->pData;
-	printf("export-mesh crcOnly is %d\n", crcOnly);
+	//printf("export-mesh crcOnly is %d\n", crcOnly);
 	err = stucBlenderSceneExportBool(pShmCtx, STUCB_SHM_BOOL, crcOnly);
 	PIX_ERR_RETURN_IFNOT(err, "");
 	err = pixioShmSend(pShmCtx, sizeof(PixtyM4x4), STUCB_SHM_XFORM, pObj->transform.d);
@@ -1415,7 +1430,6 @@ PixErr stucBlenderSceneImportBool(PixioShmCtx *pShmCtx, bool *pVal) {
 	PixErr err = PIX_ERR_SUCCESS;
 	err = pixioShmReceive(pShmCtx, pVal);
 	PIX_ERR_RETURN_IFNOT(err, "");
-	printf("bool import is %d\n", *pVal);
 	return err;
 }
 

@@ -90,7 +90,16 @@ class STUC_PT_Stuc(StucParentPanel, bpy.types.Panel):
 
 	def draw(self, context: bpy.types.Context) -> None:
 		col0 = self.layout.column()
-		col0.operator("stuc.scene_cache", icon = 'EXPORT')
+		op = col0.operator("stuc.scene_cache", icon = 'EXPORT')
+		op.export = context.scene.stuc.cacheExport#type:ignore
+		col0.prop(context.scene.stuc, "runCacheScript")#type:ignore
+		col1 = col0.column()
+		col1.enabled = context.scene.stuc.runCacheScript#type:ignore
+		col1.prop(context.scene.stuc, "cacheScript")#type:ignore
+		col0.prop(context.scene.stuc, "cacheExport")#type:ignore
+		col2 = col0.column()
+		col2.enabled = context.scene.stuc.cacheExport#type:ignore
+		col2.prop(context.scene.stuc, "cacheExportDir")#type:ignore
 		col0.label(text = "")
 
 class STUC_PT_StucMaps(StucParentPanel, bpy.types.Panel):

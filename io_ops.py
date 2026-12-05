@@ -590,21 +590,73 @@ class STUC_OT_StucReloadTextures(bpy.types.Operator):
 		if not bpy.app.background:
 			draw.reloadCoreTextures()
 		return {'FINISHED'}
-	
+
+def sceneExportToDisk(shmCtx: ctypes.c_void_p, context: bpy.types.Context) -> None:
+	utils.sendMode(shmCtx, "export")
+	exportDir = context.scene.stuc.cacheExportDir#type:ignore
+	if not len(exportDir):
+		raise Exception("no dir? poll should have checked for this")
+	exportDir = os.path.dirname(bpy.path.abspath(exportDir))#type:ignore
+	exportDirUtf8 = exportDir.encode('utf-8')
+	err = stucLib.stucBlenderSceneExportStr(
+		shmCtx,
+		stuc.ShmDesc.DIR.value,
+		len(exportDirUtf8),
+		exportDirUtf8
+	)
+	if err != 1:
+		raise Exception()
+	while True:
+		err = stucLib.stucBlenderSceneExportCheck(shmCtx)
+		if err != 1:
+			raise Exception()
+		query = sceneCache.importQuery(shmCtx, stuc.ShmDesc.DONE)
+		if query.close:
+			break
+		isDone = ctypes.c_bool()
+		err = stucLib.stucBlenderSceneImportBool(shmCtx, ctypes.pointer(isDone))
+		if err != 1:
+			raise Exception()
+		if isDone:
+			break
+
+def runCacheScript(shmCtx: ctypes.c_void_p, context: bpy.types.Context) -> None:
+	script = context.scene.stuc.cacheScript.as_string()#type:ignore
+	if not len(script):
+		print("cache script is empty")
+		return
+	utils.sendMode(shmCtx, "script")
+	scriptUtf8 = script.encode('utf-8')
+	err = stucLib.stucBlenderSceneExportStr(
+		shmCtx,
+		stuc.ShmDesc.SCRIPT.value,
+		len(scriptUtf8),
+		scriptUtf8
+	)
+	if err != 1:
+		raise Exception()
+	err = stucLib.stucBlenderSceneExportCheck(shmCtx)
+	if err != 1:
+		raise Exception()
+
 class STUC_OT_StucSceneCache(bpy.types.Operator):
 	bl_idname = "stuc.scene_cache"
 	bl_label = "Cache Scene"
 	bl_options = {'REGISTER', 'UNDO'}
+
+	export: bpy.props.BoolProperty()#type:ignore
 
 	@classmethod
 	def poll(cls, context: bpy.types.Context) -> bool:
 		targetsLen = len(context.scene.stucTargets)#type:ignore
 		matsLen = len(context.scene.stucMats)#type:ignore
 		mapsLen = len(context.scene.stucMaps)#type:ignore
-		return bpy.data.is_saved and targetsLen and matsLen and mapsLen#type:ignore
+		validExport = not context.scene.stuc.cacheExport or len(context.scene.stuc.cacheExportDir)#type:ignore
+		return bpy.data.is_saved and targetsLen and matsLen and mapsLen and validExport#type:ignore
 
 	def execute(self, context: bpy.types.Context) -> set[str]:
 		try:
+			print(f"export is {self.export}")
 			if not bpy.ops.stuc.stuc_refresh_maps.poll():#type:ignore
 				raise Exception("calling cache scene without any maps loaded")
 			bpy.ops.stuc.stuc_refresh_maps()#type:ignore
@@ -637,6 +689,11 @@ class STUC_OT_StucSceneCache(bpy.types.Operator):
 				#stderr = subprocess.DEVNULL
 			)
 			mapping.mapToTargetsInScene(context, selOnly = False, exportCtx = shmCtxPtr)
+			utils.sendMode(shmCtxPtr, "clean")
+			if self.export:
+				sceneExportToDisk(shmCtxPtr, context)
+			if context.scene.stuc.cacheScript:#type:ignore
+				runCacheScript(shmCtxPtr, context)
 			err = stucLib.stucBlenderSceneExportDestroy(shmCtxPtr)
 			shmClient.wait(32)
 			if err != 1:

@@ -22,6 +22,10 @@ from . import client
 from . import props
 from . import utils
 
+stucCacheExportDir: str = ""
+stucCacheRelevant: list[bpy.types.Object] = []
+stucCacheUpdated: list[bpy.types.Object] = []
+
 def sceneImportInit(shmName: str) -> stuc.PixioShmCtx:
 	shmCtx = stuc.PixioShmCtx()
 	err = stucLib.stucBlenderSceneImportInit(
@@ -71,119 +75,237 @@ def importQuery(shmCtx: ctypes.c_void_p, expectDesc: stuc.ShmDesc) -> Query:
 		return Query(True)
 	if desc.value != expectDesc.value:
 		raise Exception()
+	if not size and expectDesc != stuc.ShmDesc.CHECK:
+		raise Exception(f"size should only be 0 when desc is CHECK, desc was {expectDesc}")
 	return Query(False, size = size, desc = desc)
 
+def exportDoneStatus(shmCtx: ctypes.c_void_p, status: bool) -> None:
+	err = stucLib.stucBlenderSceneExportBool(
+		shmCtx,
+		stuc.ShmDesc.DONE.value,
+		status
+	)
+	if err != 1:
+		raise Exception()
+
+def runScript(shmCtx: ctypes.c_void_p) -> bool:
+	query = importQuery(shmCtx, stuc.ShmDesc.SCRIPT)
+	if query.close:
+		return True
+	scriptUtf8 = (ctypes.c_byte * (query.size.value + 1))()
+	err = stucLib.stucBlenderSceneImportStr(shmCtx, scriptUtf8)
+	if err != 1:
+		raise Exception()
+	scriptUtf8 = ctypes.cast(scriptUtf8, ctypes.c_char_p).value
+	script = scriptUtf8.decode('utf-8')#type:ignore
+	print("running cache script")
+	try:
+		exec(script)#type:ignore
+	except Exception as e:
+		print("error running script")
+		print(e)
+	query = importQuery(shmCtx, stuc.ShmDesc.CHECK)
+	return query.close
+
+def exportUpdated(shmCtx: ctypes.c_void_p) -> bool:
+	query = importQuery(shmCtx, stuc.ShmDesc.DIR)
+	if query.close:
+		return True
+	dirUtf8 = (ctypes.c_byte * (query.size.value + 1))()
+	err = stucLib.stucBlenderSceneImportStr(shmCtx, dirUtf8)
+	if err != 1:
+		raise Exception()
+	dir = ctypes.cast(dirUtf8, ctypes.c_char_p).value.decode('utf-8')#type:ignore
+	global stucCacheExportDir
+	stucCacheExportDir = dir
+	bpy.ops.object.select_all(action = 'DESELECT')
+	objCount = len(stucCacheUpdated)
+	if not len(stucCacheUpdated):
+		query = importQuery(shmCtx, stuc.ShmDesc.CHECK)
+		if query.close:
+			return True
+		exportDoneStatus(shmCtx, True)
+		return False
+	for idx, obj in enumerate(stucCacheUpdated):
+		obj.select_set(True)
+		mod = obj.modifiers.new(name = "TEMPStucExportTris", type = 'TRIANGULATE')
+		try:
+			if not mod:
+				raise Exception("failed to add triangulate modifier")
+			mod.quad_method = 'BEAUTY'#type:ignore
+			mod.ngon_method = 'BEAUTY'#type:ignore
+			mod.keep_custom_normals = True#type:ignore
+			bpy.ops.export_scene.fbx(
+				filepath = f"{dir}/{obj.name}.fbx",
+				check_existing = False,
+				use_selection = True,
+				apply_scale_options = "FBX_SCALE_NONE",
+				use_mesh_modifiers_render = False,
+				mesh_smooth_type = 'FACE',
+				bake_anim = False
+			)
+		except Exception as e:
+			print(f"failed to export {obj.name}, skipping")
+			print(e)
+		obj.modifiers.remove(mod)
+		obj.select_set(False)
+
+		#receive check so server knows we haven't hung
+		query = importQuery(shmCtx, stuc.ShmDesc.CHECK)
+		if query.close:
+			return True
+		exportDoneStatus(shmCtx, idx == objCount - 1)#let server know we're done
+	return False
+
+def importObj(shmCtx: ctypes.c_void_p, objIdx: int) -> bool:
+	query = importQuery(shmCtx, stuc.ShmDesc.NAME)
+	if query.close:
+		return True
+	nameUtf8 = (ctypes.c_byte * (query.size.value + 1))()
+	err = stucLib.stucBlenderSceneImportStr(shmCtx, nameUtf8)
+	if err != 1:
+		raise Exception()
+	name = ctypes.cast(nameUtf8, ctypes.c_char_p).value.decode('utf-8')#type:ignore
+	print(f"importing target {name}, idx is {objIdx}")
+	query = importQuery(shmCtx, stuc.ShmDesc.CRC)
+	if query.close:
+		return True
+	crc = ctypes.c_uint64()
+	err = stucLib.stucBlenderSceneImportCrc(shmCtx, ctypes.pointer(crc))
+	if err != 1:
+		raise Exception()
+	query = importQuery(shmCtx, stuc.ShmDesc.BOOL)
+	if query.close:
+		return True
+	crcOnly = ctypes.c_bool()
+	err = stucLib.stucBlenderSceneImportBool(shmCtx, ctypes.pointer(crcOnly))
+	if err != 1:
+		raise Exception()
+	#print(f"import - crcOnly is {crcOnly.value}")
+	stucObj = stuc.StucObject()
+	query = importQuery(shmCtx, stuc.ShmDesc.XFORM)
+	if query.close:
+		return True
+	err = stucLib.stucBlenderSceneImportXform(
+		shmCtx,
+		ctypes.pointer(stucObj.transform)
+	)
+	if err != 1:
+		raise Exception()
+	global stucCacheRelevant
+	if crcOnly.value:
+		upToDate = crcCmpWithCache(name, crc)
+		#print(f"import - upToDate is {upToDate}")
+		if upToDate:
+			obj = bpy.data.objects.get(f"{name}.Stuc", None)
+			if not obj:
+				raise Exception()
+			utils.setBlenderMatrix(obj.matrix_world, stucObj.transform)
+			stucCacheRelevant.append(obj)
+		err = stucLib.stucBlenderSceneExportBool(
+			shmCtx,
+			stuc.ShmDesc.BOOL.value,
+			ctypes.c_bool(upToDate)
+		)
+		if err != 1:
+			raise Exception()
+		return False
+
+	query = importQuery(shmCtx, stuc.ShmDesc.UV_SCALE)
+	if query.close:
+		return True
+	uvScale = stuc.StucVec2(1.0, 1.0)
+	err = stucLib.stucBlenderSceneImportV2F32(shmCtx, ctypes.pointer(uvScale))
+	if err != 1:
+		raise Exception()
+	
+	stucMesh = stuc.StucMesh()
+	stucObj.pData = ctypes.cast(
+		ctypes.cast(ctypes.pointer(stucMesh), ctypes.c_void_p),
+		ctypes.POINTER(stuc.StucObjectData)
+	)
+	query = importQuery(shmCtx, stuc.ShmDesc.MESH)
+	if query.close:
+		return True
+	err = stucLib.stucBlenderSceneImportMesh(shmCtx, ctypes.pointer(stucMesh))
+	if err != 1:
+		raise Exception()
+	query = importQuery(shmCtx, stuc.ShmDesc.IDX_ATTRIB_ARR)
+	if query.close:
+		raise Exception()
+	idxAttribs = stuc.StucAttribIndexedArr()
+	err = stucLib.stucBlenderSceneImportIdxAttribs(
+		shmCtx,
+		ctypes.pointer(idxAttribs)
+	)
+	if err != 1:
+		raise Exception()
+	obj = mapping.addOrUpdateBlendMesh(
+		bpy.context,
+		stucObj,
+		idxAttribs,
+		name,
+		crc,
+		uvScale
+	)
+	global stucCacheUpdated
+	stucCacheUpdated.append(obj)
+	stucCacheRelevant.append(obj)
+	return False
+
 def sceneImport(shmCtx: ctypes.c_void_p) -> None:
-	relevant: list[bpy.types.Object] = []
+	global stucCacheExportDir
+	stucCacheExportDir = ""
+	global stucCacheRelevant
+	global stucCacheUpdated
+	stucCacheRelevant.clear()
+	stucCacheUpdated.clear()
 	i = 0
 	while True:
-		query = importQuery(shmCtx, stuc.ShmDesc.OBJ)
+		query = importQuery(shmCtx, stuc.ShmDesc.MODE)
 		if query.close:
 			break
-		nameUtf8 = (ctypes.c_byte * query.size.value)()
-		err = stucLib.stucBlenderSceneImportStr(shmCtx, nameUtf8)
+		modeUtf8 = (ctypes.c_byte * (query.size.value + 1))()
+		err = stucLib.stucBlenderSceneImportStr(shmCtx, modeUtf8)
 		if err != 1:
 			raise Exception()
-		name = ctypes.cast(nameUtf8, ctypes.c_char_p).value.decode('utf-8')#type:ignore
-		print(f"importing target {name}, idx is {i}")
-		query = importQuery(shmCtx, stuc.ShmDesc.CRC)
-		if query.close:
+		mode = ctypes.cast(modeUtf8, ctypes.c_char_p).value
+		#print(f"mode is {mode}")
+		mode = mode.decode('utf-8')#type:ignore
+		match mode:
+			case "wait":
+				pass
+			case "clean":
+				print("cleaning")
+				stucCol = mapping.getStucCol(bpy.context)
+				for obj in stucCol.objects:
+					if obj not in stucCacheRelevant:
+						bpy.data.objects.remove(obj)
+			case "script":
+				close = runScript(shmCtx)
+			case "export":
+				close = exportUpdated(shmCtx)
+			case "obj":
+				close = importObj(shmCtx, i)
+				i += 1
+			case _:
+				raise Exception("invalid mode string")
+		if close:
 			break
-		crc = ctypes.c_uint64()
-		err = stucLib.stucBlenderSceneImportCrc(shmCtx, ctypes.pointer(crc))
-		if err != 1:
-			raise Exception()
-		query = importQuery(shmCtx, stuc.ShmDesc.BOOL)
-		if query.close:
-			break
-		crcOnly = ctypes.c_bool()
-		err = stucLib.stucBlenderSceneImportBool(shmCtx, ctypes.pointer(crcOnly))
-		if err != 1:
-			raise Exception()
-		print(f"import - crcOnly is {crcOnly.value}")
-		stucObj = stuc.StucObject()
-		query = importQuery(shmCtx, stuc.ShmDesc.XFORM)
-		if query.close:
-			break
-		err = stucLib.stucBlenderSceneImportXform(
-			shmCtx,
-			ctypes.pointer(stucObj.transform)
-		)
-		if err != 1:
-			raise Exception()
-		if crcOnly.value:
-			upToDate = crcCmpWithCache(name, crc)
-			print(f"import - upToDate is {upToDate}")
-			if upToDate:
-				obj = bpy.data.objects.get(f"{name}.Stuc", None)
-				if not obj:
-					raise Exception()
-				utils.setBlenderMatrix(obj.matrix_world, stucObj.transform)
-				relevant.append(obj)
-			err = stucLib.stucBlenderSceneExportBool(
-				shmCtx,
-				stuc.ShmDesc.BOOL.value,
-				ctypes.c_bool(upToDate)
-			)
-			if err != 1:
-				raise Exception()
-			i += 1
-			continue
-
-		query = importQuery(shmCtx, stuc.ShmDesc.UV_SCALE)
-		if query.close:
-			break
-		uvScale = stuc.StucVec2(1.0, 1.0)
-		err = stucLib.stucBlenderSceneImportV2F32(shmCtx, ctypes.pointer(uvScale))
-		if err != 1:
-			raise Exception()
-		
-		stucMesh = stuc.StucMesh()
-		stucObj.pData = ctypes.cast(
-			ctypes.cast(ctypes.pointer(stucMesh), ctypes.c_void_p),
-			ctypes.POINTER(stuc.StucObjectData)
-		)
-		query = importQuery(shmCtx, stuc.ShmDesc.MESH)
-		if query.close:
-			break
-		err = stucLib.stucBlenderSceneImportMesh(shmCtx, ctypes.pointer(stucMesh))
-		if err != 1:
-			raise Exception()
-		query = importQuery(shmCtx, stuc.ShmDesc.IDX_ATTRIB_ARR)
-		if query.close:
-			raise Exception()
-		idxAttribs = stuc.StucAttribIndexedArr()
-		err = stucLib.stucBlenderSceneImportIdxAttribs(
-			shmCtx,
-			ctypes.pointer(idxAttribs)
-		)
-		if err != 1:
-			raise Exception()
-		obj = mapping.addOrUpdateBlendMesh(
-			bpy.context,
-			stucObj,
-			idxAttribs,
-			name,
-			crc,
-			uvScale
-		)
-		relevant.append(obj)
-		i += 1
-	stucCol = mapping.getStucCol(bpy.context)
-	for obj in stucCol.objects:
-		if obj not in relevant:
-			bpy.data.objects.remove(obj)
 
 def sceneImportToFile(shmName: str, shmServer: str) -> None:
 	try:
+		cachePath = client.createCachePath(shmServer)
+		if not bpy.data.is_saved:
+			#save so user script can use blend-file dir & rel paths if needed
+			bpy.ops.wm.save_mainfile(filepath = cachePath)
 		shmCtx = sceneImportInit(shmName)
 		shmCtxPtr = ctypes.cast(ctypes.pointer(shmCtx), ctypes.c_void_p)
 		sceneImport(shmCtxPtr)
 		sceneImportDestroy(shmCtxPtr)
-		bpy.ops.wm.save_mainfile(filepath = client.createCachePath(shmServer))
+		bpy.ops.wm.save_mainfile(filepath = cachePath)
 	except Exception as e:
 		print(e)
-		pass
 	bpy.ops.wm.quit_blender()
 
 def linkCache(context: bpy.types.Context, filepath: str) -> None:

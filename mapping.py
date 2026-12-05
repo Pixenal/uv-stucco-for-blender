@@ -246,7 +246,7 @@ def pushMappingJobToQueue(
 	)
 	if err != 1:
 		raise Exception("error generating target crc")
-	print(f"export - crc is {crc}")
+	#print(f"export - crc is {crc}")
 	if exportCtx:
 		stucObj = stuc.StucObject()
 		utils.setStucMatrix(stucObj.transform, info.objEval.matrix_world)
@@ -370,6 +370,9 @@ def waitForAndCopyOutMeshes(
 				ctypes.pointer(done)
 			)
 			if not done.value:
+				if exportCtx:
+					#sent status so client doesn't timeout
+					utils.sendMode(exportCtx, "wait")
 				continue
 			if err != 1:
 				err = stucLib.stucBlenderTargetCacheClear(

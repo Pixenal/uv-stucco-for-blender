@@ -197,11 +197,19 @@ def importObj(shmCtx: ctypes.c_void_p, objIdx: int) -> bool:
 		upToDate = crcCmpWithCache(name, crc)
 		#print(f"import - upToDate is {upToDate}")
 		if upToDate:
-			obj = bpy.data.objects.get(f"{name}.Stuc", None)
+			objName = f"{name}.Stuc"
+			obj = bpy.data.objects.get(objName, None)
 			if not obj:
 				raise Exception()
-			utils.setBlenderMatrix(obj.matrix_world, stucObj.transform)
-			stucCacheRelevant.append(obj)
+			partCount = obj.get("stucPartCount", None)
+			part = 0
+			while part < partCount:
+				partName = f"{objName}.Part{part}" if part else objName
+				partObj = bpy.data.objects.get(partName, None)
+				if partObj:
+					utils.setBlenderMatrix(partObj.matrix_world, stucObj.transform)
+					stucCacheRelevant.append(partObj)
+				part += 1
 		err = stucLib.stucBlenderSceneExportBool(
 			shmCtx,
 			stuc.ShmDesc.BOOL.value,
@@ -240,14 +248,32 @@ def importObj(shmCtx: ctypes.c_void_p, objIdx: int) -> bool:
 	)
 	if err != 1:
 		raise Exception()
+	
+	query = importQuery(shmCtx, stuc.ShmDesc.PART)
+	if query.close:
+		return True
+	part = ctypes.c_int32()
+	err = stucLib.stucBlenderSceneImportI32(shmCtx, ctypes.pointer(part))
+	if err != 1:
+		raise Exception()
 	obj = mapping.addOrUpdateBlendMesh(
 		bpy.context,
+		part.value,
 		stucObj,
 		idxAttribs,
 		name,
 		crc,
 		uvScale
 	)
+	if not part.value:
+		query = importQuery(shmCtx, stuc.ShmDesc.PART_COUNT)
+		if query.close:
+			return True
+		partCount = ctypes.c_int32()
+		err = stucLib.stucBlenderSceneImportI32(shmCtx, ctypes.pointer(partCount))
+		if err != 1:
+			raise Exception()
+		obj["stucPartCount"] = partCount.value
 	global stucCacheUpdated
 	stucCacheUpdated.append(obj)
 	stucCacheRelevant.append(obj)
@@ -276,10 +302,9 @@ def sceneImport(shmCtx: ctypes.c_void_p) -> None:
 			case "wait":
 				pass
 			case "clean":
-				print("cleaning")
 				stucCol = mapping.getStucCol(bpy.context)
 				for obj in stucCol.objects:
-					if obj not in stucCacheRelevant:
+					if ".Stuc" in obj.name and obj not in stucCacheRelevant:
 						bpy.data.objects.remove(obj)
 			case "script":
 				close = runScript(shmCtx)
@@ -345,9 +370,11 @@ def getCacheIfVisible(context: bpy.types.Context) -> bpy.types.Collection | None
 def getTargetInCache(
 	col: bpy.types.Collection,
 	target: props.StucTarget,
-	checkIfVisible: bool = True
+	checkIfVisible: bool = True,
+	part: int = 0
 ) -> bpy.types.Object | None:
-	obj = col.objects.get(target.obj.name + ".Stuc", None)
+	name = f"{target.obj.name}.Stuc" + (f".Part{part}" if part else "")
+	obj = col.objects.get(name, None)
 	if obj and (not obj.hide_viewport and not obj.hide_get() or not checkIfVisible):
 		return obj
 	return None

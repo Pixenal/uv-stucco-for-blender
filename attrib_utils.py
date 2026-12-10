@@ -66,7 +66,7 @@ def getAttribUse(
 		if attrib.name == activeNames[5].name:
 			return stuc.StucAttribUse.PRESERVE_VERT.value
 		if attrib.name == activeNames[6].name:
-			return stuc.StucAttribUse.RECEIVE.value
+			return stuc.StucAttribUse.PART.value
 		if attrib.name == activeNames[7].name:
 			return stuc.StucAttribUse.WSCALE.value
 	else:
@@ -91,11 +91,9 @@ def getAttribBlenderType(attrib: stuc.StucAttrib) -> str:
 		#same type out. IMPORTANT: it may be best to split the semantic info off
 		#into a separate enum
 		case stuc.StucAttribType.I8.value:
-			return 'BOOLEAN'
-		case stuc.StucAttribType.V4_I8.value:
-			return 'BYTE_COLOR' 
-		case stuc.StucAttribType.I8.value:
 			return 'INT8'
+		case stuc.StucAttribType.V4_I8.value:
+			return 'BYTE_COLOR'
 		case stuc.StucAttribType.V2_F32.value:
 			return 'FLOAT2'
 		case stuc.StucAttribType.F32.value:
@@ -118,6 +116,8 @@ def getAttribBlenderType(attrib: stuc.StucAttrib) -> str:
 def createSingleAttrib(mesh: bpy.types.Mesh, attrib: stuc.StucAttrib, domain: str) -> None:
 	attribType = getAttribBlenderType(attrib)
 	name = ctypes.cast(attrib.core.name, ctypes.c_char_p).value
+	if name == b"sharp_face":
+		attribType = 'BOOLEAN'
 	if not name:
 		raise Exception("attrib name is none")
 	mesh.attributes.new(

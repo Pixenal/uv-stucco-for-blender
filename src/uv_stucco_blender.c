@@ -290,6 +290,7 @@ PixErr stucBlenderCrcFromTarget(
 	F32 wScale,
 	F32 receiveLen,
 	bool scaleMapUv,
+	bool splitParts,
 	U64 *pCrc
 ) {
 	PixErr err = PIX_ERR_SUCCESS;
@@ -304,6 +305,7 @@ PixErr stucBlenderCrcFromTarget(
 	crc64Contrib(pCrc, sizeof(wScale), &wScale);
 	crc64Contrib(pCrc, sizeof(receiveLen), &receiveLen);
 	crc64Contrib(pCrc, sizeof(scaleMapUv), &scaleMapUv);
+	crc64Contrib(pCrc, sizeof(splitParts), &splitParts);
 
 	crc64Contrib(pCrc, sizeof(pIdxAttribArr->count), &pIdxAttribArr->count);
 	for (I32 i = 0; i < pIdxAttribArr->count; ++i) {
@@ -831,11 +833,11 @@ PixErr stucBlenderMapToMesh(
 	StucMapArr *pMapArr,
 	StucMesh *pMesh,
 	StucAttribIndexedArr *pInIndexedAttribs,
-	StucMesh *pOutMesh,
-	StucAttribIndexedArr *pOutIndexedAttribs,
+	StucOutArr *pOutArr,
 	PixtyV2_F32 *pUvScaleOut,
 	I32 *pPushedJobs,
-	bool triangulate
+	bool triangulate,
+	bool splitParts
 ) {
 	PixErr err = PIX_ERR_SUCCESS;
 	err = stucQueueMapToMesh(
@@ -843,9 +845,10 @@ PixErr stucBlenderMapToMesh(
 		pJobHandle,
 		pMapArr,
 		pMesh, pInIndexedAttribs,
-		pOutMesh, pOutIndexedAttribs,
+		pOutArr,
 		pUvScaleOut,
-		triangulate
+		triangulate,
+		splitParts
 	);
 	PIX_ERR_RETURN_IFNOT(err, "");
 	*pPushedJobs = true;
@@ -1311,6 +1314,9 @@ PixErr stucBlenderSceneExportMesh(PixioShmCtx *pShmCtx, const StucMesh *pMesh) {
 		err = stucAttribArrGetConst(&stucCtx, pMesh, domain, &pArr);
 		PIX_ERR_RETURN_IFNOT(err, "");
 		for (I32 i = 0; i < pArr->count; ++i) {
+			if (!pArr->pArr[i].core.pData) {
+				continue;
+			}
 			size = sizeof(StucAttrib);
 			{
 				StucAttrib cpy = pArr->pArr[i];
@@ -1405,6 +1411,17 @@ PixErr stucBlenderSceneExportIdxAttribs(
 	return err;
 }
 
+PixErr stucBlenderSceneExportPartInfo(PixioShmCtx *pShmCtx, I32 part, I32 partCount) {
+	PixErr err = PIX_ERR_SUCCESS;
+	err = pixioShmSend(pShmCtx, sizeof(part), STUCB_SHM_PART, &part);
+	PIX_ERR_RETURN_IFNOT(err, "");
+	if (!part) {
+		err = pixioShmSend(pShmCtx, sizeof(partCount), STUCB_SHM_PART_COUNT, &partCount);
+		PIX_ERR_RETURN_IFNOT(err, "");
+	}
+	return err;
+}
+
 PixErr stucBlenderSceneImportV2F32(PixioShmCtx *pShmCtx, PixtyV2_F32 *pVal) {
 	PixErr err = PIX_ERR_SUCCESS;
 	err = pixioShmReceive(pShmCtx, pVal);
@@ -1415,6 +1432,13 @@ PixErr stucBlenderSceneImportV2F32(PixioShmCtx *pShmCtx, PixtyV2_F32 *pVal) {
 PixErr stucBlenderSceneImportStr(PixioShmCtx *pShmCtx, char *pStr) {
 	PixErr err = PIX_ERR_SUCCESS;
 	err = pixioShmReceive(pShmCtx, pStr);
+	PIX_ERR_RETURN_IFNOT(err, "");
+	return err;
+}
+
+PixErr stucBlenderSceneImportI32(PixioShmCtx *pShmCtx, I32 *pVal) {
+	PixErr err = PIX_ERR_SUCCESS;
+	err = pixioShmReceive(pShmCtx, pVal);
 	PIX_ERR_RETURN_IFNOT(err, "");
 	return err;
 }
@@ -1645,6 +1669,12 @@ PixErr stucBlenderVertNormalsCalc(
 	return err;
 }
 
+PixErr stucBlenderOutArrDestroy(StucOutArr *pOutArr, bool deep) {
+	PixErr err = stucOutArrDestroy(&stucCtx, pOutArr, deep);
+	PIX_ERR_RETURN_IFNOT(err, "");
+	return err;
+}
+
 bool stucBlenderVerifyStucVec2(I32 size) {
 	return size == sizeof(PixtyV2_F32);
 }
@@ -1744,4 +1774,9 @@ bool stucBlenderVerifyStucMapDepEntry(I32 size) {
 bool stucBlenderVerifyStucMapDepPtrArr(I32 size) {
 	return size == sizeof(StucMapDepPtrArr);
 }
-
+bool stucBlenderVerifyStucOut(I32 size) {
+	return size == sizeof(StucOut);
+}
+bool stucBlenderVerifyStucOutArr(I32 size) {
+	return size == sizeof(StucOutArr);
+}

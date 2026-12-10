@@ -128,11 +128,11 @@ PixErr stucBlenderMapToMesh(
 	StucMapArr *pMapArr,
 	StucMesh *pMesh,
 	StucAttribIndexedArr *pInIndexedAttribs,
-	StucMesh *pOutMesh,
-	StucAttribIndexedArr *pOutIndexedAttribs,
+	StucOutArr *pOutArr,
 	PixtyV2_F32 *pUvScaleOut,
 	int32_t *pPushedJobs,
-	bool triangulate
+	bool triangulate,
+	bool splitParts
 );
 STUC_BLENDER_EXPORT
 PixErr stucBlenderQueryCommonAttribs(
@@ -195,6 +195,7 @@ PixErr stucBlenderCrcFromTarget(
 	float wScale,
 	float receiveLen,
 	bool scaleMapUv,
+	bool splitParts,
 	uint64_t *pCrc
 );
 STUC_BLENDER_EXPORT
@@ -271,7 +272,9 @@ typedef enum ShmDesc {
 	STUCB_SHM_MODE,
 	STUCB_SHM_CHECK,
 	STUCB_SHM_DONE,
-	STUCB_SHM_SCRIPT
+	STUCB_SHM_SCRIPT,
+	STUCB_SHM_PART,
+	STUCB_SHM_PART_COUNT
 } ShmDesc;
 
 STUC_BLENDER_EXPORT
@@ -309,9 +312,13 @@ PixErr stucBlenderSceneExportIdxAttribs(
 	const StucAttribIndexedArr *pArr
 );
 STUC_BLENDER_EXPORT
+PixErr stucBlenderSceneExportPartInfo(PixioShmCtx *pShmCtx, I32 part, I32 partCount);
+STUC_BLENDER_EXPORT
 PixErr stucBlenderSceneImportV2F32(PixioShmCtx *pShmCtx, PixtyV2_F32 *pVal);
 STUC_BLENDER_EXPORT
 PixErr stucBlenderSceneImportStr(PixioShmCtx *pShmCtx, char *pStr);
+STUC_BLENDER_EXPORT
+PixErr stucBlenderSceneImportI32(PixioShmCtx *pShmCtx, I32 *pVal);
 STUC_BLENDER_EXPORT
 PixErr stucBlenderSceneImportCrc(PixioShmCtx *pShmCtx, U64 *pCrc);
 STUC_BLENDER_EXPORT
@@ -346,6 +353,8 @@ PixErr stucBlenderVertNormalsCalc(
 	const PixtyV3_F32Arr *pPos,
 	PixtyV3_F32 *pNormals
 );
+STUC_BLENDER_EXPORT
+PixErr stucBlenderOutArrDestroy(StucOutArr *pOutArr, bool deep);
 
 //funcs for verifying c structs mirrored in python are correct size
 STUC_BLENDER_EXPORT
@@ -414,3 +423,7 @@ STUC_BLENDER_EXPORT
 bool stucBlenderVerifyStucMapDepEntry(I32 size);
 STUC_BLENDER_EXPORT
 bool stucBlenderVerifyStucMapDepPtrArr(I32 size);
+STUC_BLENDER_EXPORT
+bool stucBlenderVerifyStucOut(I32 size);
+STUC_BLENDER_EXPORT
+bool stucBlenderVerifyStucOutArr(I32 size);

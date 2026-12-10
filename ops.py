@@ -130,7 +130,7 @@ class STUC_OT_StucAssign(bpy.types.Operator):
 					colEntry.name = obj.data.color_attributes[activeColIdx].name
 				utils.initActiveAttrib(newTarget, "Preserve Edge", "")
 				utils.initActiveAttrib(newTarget, "Preserve Vert", "")
-				utils.initActiveAttrib(newTarget, "Receive Edge", "")
+				utils.initActiveAttrib(newTarget, "Part", "")
 				utils.initActiveAttrib(newTarget, "WScale", "")
 		except Exception as e:
 			self.report({'ERROR'}, "Failed to add target")

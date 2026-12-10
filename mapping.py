@@ -52,14 +52,12 @@ class TargetJob:
 		self,
 		info : MappingInfo,
 		jobHandle : stuc.PixthJob,
-		outMesh : stuc.StucMesh,
-		outIndexedAttribs : stuc.StucAttribIndexedArr,
+		outArr : stuc.StucOutArr,
 		crc : ctypes.c_uint64
 	) -> None:
 		self.info = info
 		self.jobHandle = jobHandle
-		self.outMesh = outMesh
-		self.outIndexedAttribs = outIndexedAttribs
+		self.outArr = outArr
 		self.crc = crc
 
 def createMatIdxAttrib(
@@ -233,6 +231,7 @@ def pushMappingJobToQueue(
 	info = prepTargetForMapping(context, depsgraph, target, obj)
 	if not info:
 		return True
+	splitParts = exportCtx and target.splitParts
 	crc = ctypes.c_uint64()
 	err = stucLib.stucBlenderCrcFromTarget(
 		ctypes.cast(info.stucObj.obj.pData, ctypes.c_void_p),
@@ -242,6 +241,7 @@ def pushMappingJobToQueue(
 		ctypes.c_float(target.wScale),
 		ctypes.c_float(target.receiveLen),
 		ctypes.c_bool(target.scaleMapUv),
+		ctypes.c_bool(splitParts),
 		ctypes.pointer(crc)
 	)
 	if err != 1:
@@ -272,8 +272,7 @@ def pushMappingJobToQueue(
 		return False
 	
 	#print(f"mapping target {target.obj.name}")
-	workMesh = stuc.StucMesh()
-	outIndexedAttribs = stuc.StucAttribIndexedArr()
+	outArr = stuc.StucOutArr()
 	jobHandle = stuc.PixthJob()
 	pushedJobs = ctypes.c_bool()
 	err = stucLib.stucBlenderMapToMesh(
@@ -281,11 +280,11 @@ def pushMappingJobToQueue(
 		ctypes.pointer(info.mapArr),
 		ctypes.pointer(info.stucObj.meshData.mesh),
 		ctypes.pointer(info.inIndexedArr),
-		ctypes.pointer(workMesh),
-		ctypes.pointer(outIndexedAttribs),
+		ctypes.pointer(outArr),
 		ctypes.c_void_p() if target.scaleMapUv else ctypes.pointer(info.uvScaleOut),
 		ctypes.pointer(pushedJobs),
-		ctypes.c_bool(not exportCtx)
+		ctypes.c_bool(not exportCtx),
+		ctypes.c_bool(splitParts)
 	)
 	if not pushedJobs:
 		return True
@@ -294,8 +293,7 @@ def pushMappingJobToQueue(
 	targetCache.append(TargetJob(
 		info,
 		jobHandle,
-		workMesh,
-		outIndexedAttribs,
+		outArr,
 		crc = crc
 	))
 	return False
@@ -310,13 +308,14 @@ def getStucCol(context: bpy.types.Context) -> bpy.types.Collection:
 
 def addOrUpdateBlendMesh(
 	context: bpy.types.Context,
+	part: int,
 	stucObj: stuc.StucObject,
 	idxAttribs: stuc.StucAttribIndexedArr,
 	name: str,
 	crc: ctypes.c_uint64,
 	uvScale: stuc.StucVec2
 ) -> bpy.types.Object:
-	objName = f"{name}.Stuc"
+	objName = f"{name}.Stuc" + (f".Part{part}" if part else "")
 	obj = bpy.data.objects.get(objName, None)
 	stucCol = getStucCol(context)
 	if not(obj):
@@ -350,6 +349,63 @@ def addOrUpdateBlendMesh(
 		mesh.attributes.remove(matBlendAttrib)
 	return obj
 
+def handleMappingOutput(
+	item: TargetJob,
+	exportCtx: ctypes.c_void_p | None,
+	err: int
+) -> None:
+	if err != 1:
+		err = stucLib.stucBlenderTargetCacheClear(
+			item.info.target.id,
+			stuc.MeshCacheType.MESH_CACHE_OUT.value
+		)
+		if err != 1:
+			raise Exception("error clearing target mesh cache")
+		print(f"Stuc python, map to mesh failed on obj {item.info.objEval.name}, skipping")
+		return
+	elif not item.outArr.count:
+		#outmesh is empty
+		return
+	elif not exportCtx:
+		#mesh data is moved to cache, so only shallow delete
+		cacheTarget(item.info.target, item.crc, outArr = item.outArr)
+		stucLib.stucBlenderOutArrDestroy(ctypes.pointer(item.outArr), False)
+		return
+	stucObj = stuc.StucObject()
+	utils.setStucMatrix(stucObj.transform, item.info.objEval.matrix_world)
+	i = 0
+	while i < item.outArr.count:
+		out: stuc.StucOut = item.outArr.pArr[i]#type:ignore
+		stucObj.pData = ctypes.cast(
+			ctypes.cast(ctypes.pointer(out.mesh), ctypes.c_void_p),
+			ctypes.POINTER(stuc.StucObjectData)
+		)
+		err = stucLib.stucBlenderSceneExportObj(
+			exportCtx,
+			item.info.objEval.name.encode('utf-8'),
+			item.crc,
+			ctypes.pointer(stucObj),
+			item.info.uvScaleOut#TODO remove arg when uvScaleOut is added to mesh attribs
+		)
+		if err != 1:
+			raise Exception("failed to send obj")
+		err = stucLib.stucBlenderSceneExportIdxAttribs(
+			exportCtx,
+			ctypes.pointer(out.idxAttribs)
+		)
+		if err != 1:
+			raise Exception("failed to send idx attribs")
+		err = stucLib.stucBlenderSceneExportPartInfo(
+			exportCtx,
+			i,
+			item.outArr.count
+		)
+		if err != 1:
+			raise Exception("failed to send part info")
+		i += 1
+	#mesh data is copied to cache, so delete
+	stucLib.stucBlenderOutArrDestroy(ctypes.pointer(item.outArr), True)
+
 def waitForAndCopyOutMeshes(
 	context: bpy.types.Context,
 	jobs: list[TargetJob],
@@ -374,47 +430,11 @@ def waitForAndCopyOutMeshes(
 					#sent status so client doesn't timeout
 					utils.sendMode(exportCtx, "wait")
 				continue
-			if err != 1:
-				err = stucLib.stucBlenderTargetCacheClear(
-					item.info.target.id,
-					stuc.MeshCacheType.MESH_CACHE_OUT.value
-				)
-				if err != 1:
-					raise Exception("error clearing target mesh cache")
-				print(f"Stuc python, map to mesh failed on obj {item.info.objEval.name}, skipping")
-			elif not item.outMesh.faceCount:
-				#outmesh is empty
-				if item.outMesh.cornerCount or item.outMesh.vertCount:
-					raise Exception("out-mesh is invalid")
-			elif exportCtx:
-				stucObj = stuc.StucObject()
-				utils.setStucMatrix(stucObj.transform, item.info.objEval.matrix_world)
-				stucObj.pData = ctypes.cast(
-					ctypes.cast(ctypes.pointer(item.outMesh), ctypes.c_void_p),
-					ctypes.POINTER(stuc.StucObjectData)
-				)
-				err = stucLib.stucBlenderSceneExportObj(
-					exportCtx,
-					item.info.objEval.name.encode('utf-8'),
-					item.crc,
-					ctypes.pointer(stucObj),
-					item.info.uvScaleOut#TODO remove arg when uvScaleOut is added to mesh attribs
-				)
-				if err != 1:
-					raise Exception()
-				err = stucLib.stucBlenderSceneExportIdxAttribs(
-					exportCtx,
-					ctypes.pointer(item.outIndexedAttribs)
-				)
-				if err != 1:
-					raise Exception()
-			else:
-				cacheTarget(
-					item.info.target,
-					item.crc,
-					stucMesh = item.outMesh,
-					idxAttribs = item.outIndexedAttribs
-				)
+			try:
+				handleMappingOutput(item, exportCtx, err)
+			except Exception as e:
+				stucLib.stucBlenderOutArrDestroy(ctypes.pointer(item.outArr), True)
+				raise e
 			item.done = True
 			doneCount += 1
 			cleanTargetObj(item.info.target, item.info.obj)
@@ -486,24 +506,26 @@ def cacheTarget(
 	crc: ctypes.c_uint64,
 	edit: bool = False,
 	objOverride: bpy.types.Object | None = None,
-	stucMesh: stuc.StucMesh | None = None,
-	idxAttribs: stuc.StucAttribIndexedArr | None = None
+	outArr: stuc.StucOutArr | None = None
 ) -> None:
 	obj = objOverride if objOverride else target.obj
 	cacheType =\
 		stuc.MeshCacheType.MESH_CACHE_IN_EDIT if edit\
-		else stuc.MeshCacheType.MESH_CACHE_OUT if stucMesh\
+		else stuc.MeshCacheType.MESH_CACHE_OUT if outArr\
 		else stuc.MeshCacheType.MESH_CACHE_IN
-	if stucMesh and not stucMesh.faceCount or\
-	   not obj or type(obj.data) != bpy.types.Mesh or not len(obj.data.polygons):
+	if outArr and outArr.count != 1:
+		err = stucLib.stucBlenderTargetCacheClear(target.id, cacheType.value)
+		if err != 1:
+			raise Exception("out mesh either empty or split")
+		return
+	if not obj or type(obj.data) != bpy.types.Mesh or not len(obj.data.polygons):
 		err = stucLib.stucBlenderTargetCacheClear(target.id, cacheType.value)
 		if err != 1:
 			raise Exception()
 		return
-	if not edit and bool(stucMesh) != bool(idxAttribs):
-		raise Exception()
 	meshRender = None
-	if not stucMesh:
+
+	if not outArr:
 		stucObj = meshUtils.formatAsStucObj(
 			obj,
 			True,
@@ -515,11 +537,15 @@ def cacheTarget(
 			getVertNormals = False
 		)
 		stucMesh = stucObj.meshData.mesh
+		idxAttribs = None
+	else:
+		#split is not drawn, and should only be enabled on cache sync
+		stucMesh = outArr.pArr[0].mesh
+		idxAttribs = outArr.pArr[0].idxAttribs
 	if edit:
 		appendSelAttrib(obj, stucMesh) #type:ignore
 	cpyAndTris = cacheType != stuc.MeshCacheType.MESH_CACHE_OUT
 	meshRender = meshUtils.prepStucMeshForRender(stucMesh, cpyAndTris, cpyAndTris)
-
 	err = stucLib.stucBlenderTargetCacheAdd(
 		target.id,
 		ctypes.c_double(time.time()),
@@ -587,6 +613,13 @@ def setCacheObjVisibility(
 	cacheObj = sceneCache.getTargetInCache(col, target, True)
 	if cacheObj:
 		cacheObj.hide_set(True)
+		partCount = cacheObj.get("stucPartCount", None)
+		part = 1
+		while part < (partCount if partCount else 1):
+			partObj = sceneCache.getTargetInCache(col, target, True, part = part)
+			if partObj:
+				partObj.hide_set(True)
+			part += 1
 
 def mapToTargetsInScene(
 	context: bpy.types.Context,

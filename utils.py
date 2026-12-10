@@ -141,3 +141,6 @@ def sendMode(shmCtx: ctypes.c_void_p, mode: str) -> None:
 	)
 	if err != 1:
 		raise Exception()
+
+def targetNameFromCache(name: str) -> str:
+	return name.replace(f".Stuc.Part{name[-1]}", "").replace(".Stuc", "")

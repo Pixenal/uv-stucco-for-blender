@@ -233,6 +233,7 @@ class StucTarget(bpy.types.PropertyGroup):
 	wMode : bpy.props.EnumProperty(default = '1', items = wModeEnum)#type:ignore
 	wScale : bpy.props.FloatProperty(default = 1.0)#type:ignore
 	receiveLen : bpy.props.FloatProperty(default = -1.0)#type:ignore
+	splitParts : bpy.props.BoolProperty(default = False)#type:ignore
 
 class StucMapActiveAttrib(bpy.types.PropertyGroup):
 	name : bpy.props.StringProperty(update = mapActiveAttribUpdate)#type:ignore

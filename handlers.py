@@ -28,6 +28,11 @@ from . import client
 def stucLoadPostHandler(dummy) -> None:
 	try:
 		sceneCache.correctCacheLib()
+		for target in bpy.context.scene.stucTargets:#type:ignore
+			for attrib in target.activeAttribs:
+				if attrib.use == "Receive Edge":
+					attrib.use = "Part"
+					break
 		
 		if not c_lib.initDir:
 			raise Exception("init failed, init-dir is None")
@@ -78,7 +83,7 @@ def convertCacheSelToTarget(context: bpy.types.Context) -> None:
 	for obj in context.selected_objects:
 		if obj.hide_viewport or obj.hide_get() or obj.name not in col.objects:
 			continue
-		targetName = obj.name.replace(".Stuc", "")
+		targetName = utils.targetNameFromCache(obj.name)
 		target = context.scene.stucTargets.get(targetName, None)#type:ignore
 		if not target or not target.obj:
 			continue
@@ -94,7 +99,7 @@ def updateCacheSel(context: bpy.types.Context) -> None:
 	for obj in col.objects:
 		if not obj.hide_get():
 			continue
-		targetName = obj.name.replace(".Stuc", "")
+		targetName = utils.targetNameFromCache(obj.name)
 		target = context.scene.stucTargets.get(targetName, None)#type:ignore
 		if not target or not target.obj or target.obj.select_get():
 			continue

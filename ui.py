@@ -216,6 +216,7 @@ class STUC_PT_StucTargets(StucParentPanel, bpy.types.Panel):
 		
 		if (len(context.scene.stucTargets)): #type:ignore
 			target = context.scene.stucTargets[context.scene.stucTargetsIdx] #type:ignore
+			col0.prop(target, "splitParts", text = "Split Parts")
 			col0.prop(target, "wMode", text = "W Mode")
 			col0.prop(target, "wScale", text = "W Scale")
 			col0.prop(target, "scaleMapUv", text = "Scale Map UV")

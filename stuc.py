@@ -61,7 +61,7 @@ class StucAttribUse(enum.Enum):
 	UV = 2
 	NORMAL = 3
 	PRESERVE_EDGE = 4
-	RECEIVE = 5
+	PART = 5
 	PRESERVE_VERT = 6
 	USG = 7
 	TANGENT = 8
@@ -342,6 +342,19 @@ class StucMapDepPtrArr(ctypes.Structure):
 		("count", ctypes.c_int32)
 	]
 
+class StucOut(ctypes.Structure):
+	_fields_ = [
+		("mesh", StucMesh),
+		("idxAttribs", StucAttribIndexedArr)
+	]
+
+class StucOutArr(ctypes.Structure):
+	_fields_ = [
+		("pArr", ctypes.POINTER(StucOut)),
+		("size", ctypes.c_int32),
+		("count", ctypes.c_int32)
+	]
+
 class ShmDesc(enum.Enum):
 	NONE = 0
 	DIR = 1
@@ -364,6 +377,8 @@ class ShmDesc(enum.Enum):
 	CHECK = 18
 	DONE = 19
 	SCRIPT = 20
+	PART = 21
+	PART_COUNT = 22
 
 class PixthJobInfo(ctypes.Structure):
 	_fields_ = [

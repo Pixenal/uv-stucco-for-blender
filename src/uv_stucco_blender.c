@@ -1314,15 +1314,14 @@ PixErr stucBlenderSceneExportMesh(PixioShmCtx *pShmCtx, const StucMesh *pMesh) {
 		err = stucAttribArrGetConst(&stucCtx, pMesh, domain, &pArr);
 		PIX_ERR_RETURN_IFNOT(err, "");
 		for (I32 i = 0; i < pArr->count; ++i) {
-			if (!pArr->pArr[i].core.pData) {
-				continue;
-			}
 			size = sizeof(StucAttrib);
 			{
 				StucAttrib cpy = pArr->pArr[i];
-				cpy.core.pData = NULL;
 				err = pixioShmSend(pShmCtx, size, STUCB_SHM_ATTRIB, &cpy);
 				PIX_ERR_RETURN_IFNOT(err, "");
+			}
+			if (!pArr->pArr[i].core.pData) {
+				continue;
 			}
 			I32 typeSize = 0;
 			I32 domainCount = 0;
@@ -1503,6 +1502,9 @@ PixErr stucBlenderSceneImportMesh(PixioShmCtx *pShmCtx, StucMesh *pMesh) {
 			PIX_ERR_THROW_IFNOT_COND(err, desc == STUCB_SHM_ATTRIB && size == sizeof(StucAttrib), "", 0);
 			err = pixioShmReceive(pShmCtx, pArr->pArr + i);
 			PIX_ERR_THROW_IFNOT(err, "", 0);
+			if (!pArr->pArr[i].core.pData) {
+				continue;
+			}
 			err = pixioShmReceiveInit(pShmCtx, &size, (I32 *)&desc, NULL);
 			PIX_ERR_THROW_IFNOT_COND(err, desc == STUCB_SHM_ATTRIB_DATA && size > 0, "", 0);
 			pArr->pArr[i].core.pData = malloc(size);

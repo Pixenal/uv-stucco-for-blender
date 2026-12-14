@@ -155,6 +155,8 @@ class STUC_OT_StucRemove(bpy.types.Operator):
 				target = context.scene.stucTargets[targetIdx]#type:ignore
 				stucLib.stucBlenderTargetCacheRemove(target.id)
 				context.scene.stucTargets.remove(targetIdx)#type:ignore
+				if targetIdx == len(context.scene.stucTargets):#type:ignore
+					context.scene.stucTargetsIdx = targetIdx - 1#type:ignore
 		except Exception as e:
 			self.report({'ERROR'}, "Failed to remove target")
 			raise e
@@ -187,6 +189,8 @@ class STUC_OT_StucMatRemove(bpy.types.Operator):
 	def execute(self, context: bpy.types.Context) -> set[str]:
 		try:
 			context.scene.stucMats.remove(self.itemIdx) #type:ignore
+			if self.itemIdx == len(context.scene.stucMats):#type:ignore
+				context.scene.stucMatsIdx = self.itemIdx - 1#type:ignore
 		except Exception as e:
 			self.report({'ERROR'}, "Failed to remove mat")
 			raise e

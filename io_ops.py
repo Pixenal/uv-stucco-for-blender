@@ -536,6 +536,8 @@ class STUC_OT_StucMapRemove(bpy.types.Operator):
 			map = context.scene.stucMaps[self.itemIdx] #type:ignore
 			name = map.name.encode('utf-8')
 			context.scene.stucMaps.remove(self.itemIdx) #type:ignore
+			if self.itemIdx == len(context.scene.stucMaps):#type:ignore
+				context.scene.stucMapsIdx = self.itemIdx - 1#type:ignore
 			if stucLib.stucBlenderMapUnload(name) != 1:
 				raise Exception()
 		except Exception as e:

@@ -344,6 +344,16 @@ def sceneImportToFile(shmName: str, shmServer: str) -> None:
 		print(e)
 	bpy.ops.wm.quit_blender()
 
+def cacheObjUnlink(stucCol: bpy.types.Collection, obj: bpy.types.Object) -> None:
+	stucCol.objects.unlink(obj)
+	name = obj.name
+	while True:#linked objects seem to double up in bpy.data, so loop removal
+		dataObj = bpy.data.objects.get(name, None)
+		if not dataObj:
+			break
+		print(f"removing obj {name}")
+		bpy.data.objects.remove(dataObj)
+
 def linkCache(context: bpy.types.Context, filepath: str) -> None:
 	cachePath = bpy.path.relpath(client.createCachePath(filepath))
 	stucCol = bpy.data.collections.get(client.cacheFolder, None)
@@ -361,7 +371,7 @@ def linkCache(context: bpy.types.Context, filepath: str) -> None:
 		if stucCol:
 			for obj in stucCol.objects:
 				if obj.name not in dataSrc.objects:
-					stucCol.objects.unlink(obj)
+					cacheObjUnlink(stucCol, obj)
 		dataDest.objects = [
 			name for name in dataSrc.objects if
 			".Stuc" in name and (not stucCol or not name in stucCol.objects)

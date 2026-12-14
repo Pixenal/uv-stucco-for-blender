@@ -639,6 +639,17 @@ def runCacheScript(shmCtx: ctypes.c_void_p, context: bpy.types.Context) -> None:
 	if err != 1:
 		raise Exception()
 
+def getIfNeedsLink(shmCtx: ctypes.c_void_p) -> bool:
+	utils.sendMode(shmCtx, "needsLink")
+	query = sceneCache.importQuery(shmCtx, stuc.ShmDesc.BOOL)
+	if query.close:
+		return False
+	needsLink = ctypes.c_bool()
+	err = stucLib.stucBlenderSceneImportBool(shmCtx, ctypes.pointer(needsLink))
+	if err != 1:
+		raise Exception()
+	return needsLink.value
+
 class STUC_OT_StucSceneCache(bpy.types.Operator):
 	bl_idname = "stuc.scene_cache"
 	bl_label = "Cache Scene"
@@ -694,11 +705,13 @@ class STUC_OT_StucSceneCache(bpy.types.Operator):
 				sceneExportToDisk(shmCtxPtr, context)
 			if context.scene.stuc.runCacheScript:#type:ignore
 				runCacheScript(shmCtxPtr, context)
+			needsLink = getIfNeedsLink(shmCtxPtr)
 			err = stucLib.stucBlenderSceneExportDestroy(shmCtxPtr)
 			shmClient.wait(32)
 			if err != 1:
 				raise Exception()
-			sceneCache.linkCache(context, filepath)
+			if needsLink:
+				sceneCache.linkCache(context, filepath)
 		except Exception as e:
 			self.report({'ERROR'}, "scene export failed")
 			raise e

@@ -313,12 +313,14 @@ def addOrUpdateBlendMesh(
 	idxAttribs: stuc.StucAttribIndexedArr,
 	name: str,
 	crc: ctypes.c_uint64,
-	uvScale: stuc.StucVec2
+	uvScale: stuc.StucVec2,
+	isNew: list[bool]
 ) -> bpy.types.Object:
 	objName = f"{name}.Stuc" + (f".Part{part}" if part else "")
 	obj = bpy.data.objects.get(objName, None)
 	stucCol = getStucCol(context)
 	if not(obj):
+		isNew[0] = True
 		mesh = bpy.data.meshes.new(objName)
 		obj = bpy.data.objects.new(objName, mesh)
 		stucCol.objects.link(obj)
@@ -636,8 +638,13 @@ def mapToTargetsInScene(
 				continue
 			setCacheObjVisibility(context, cacheCol, target)
 			if len(jobs) >= 32:
-				waitForAndCopyOutMeshes(context, jobs, exportCtx = exportCtx, tillRemain = 16)
+				waitForAndCopyOutMeshes(
+					context,
+					jobs,
+					exportCtx = exportCtx,
+					tillRemain = 16
+				)
 			mapToTarget(context, depsgraph, target, jobs, exportCtx, force = force)
-		waitForAndCopyOutMeshes(context, jobs, exportCtx = exportCtx)
+		waitForAndCopyOutMeshes(context,jobs,exportCtx = exportCtx)
 	except Exception as e:
 		raise e

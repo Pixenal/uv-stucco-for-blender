@@ -157,7 +157,7 @@ def exportUpdated(shmCtx: ctypes.c_void_p) -> bool:
 		exportDoneStatus(shmCtx, idx == objCount - 1)#let server know we're done
 	return False
 
-def importObj(shmCtx: ctypes.c_void_p, objIdx: int) -> bool:
+def importObj(shmCtx: ctypes.c_void_p, objIdx: int, isNew: list[bool]) -> bool:
 	query = importQuery(shmCtx, stuc.ShmDesc.NAME)
 	if query.close:
 		return True
@@ -263,7 +263,8 @@ def importObj(shmCtx: ctypes.c_void_p, objIdx: int) -> bool:
 		idxAttribs,
 		name,
 		crc,
-		uvScale
+		uvScale,
+		isNew
 	)
 	if not part.value:
 		query = importQuery(shmCtx, stuc.ShmDesc.PART_COUNT)
@@ -286,6 +287,7 @@ def sceneImport(shmCtx: ctypes.c_void_p) -> None:
 	global stucCacheUpdated
 	stucCacheRelevant.clear()
 	stucCacheUpdated.clear()
+	needsLink: list[bool] = [False]
 	i = 0
 	while True:
 		query = importQuery(shmCtx, stuc.ShmDesc.MODE)
@@ -305,14 +307,23 @@ def sceneImport(shmCtx: ctypes.c_void_p) -> None:
 				stucCol = mapping.getStucCol(bpy.context)
 				for obj in stucCol.objects:
 					if ".Stuc" in obj.name and obj not in stucCacheRelevant:
+						needsLink[0] = True
 						bpy.data.objects.remove(obj)
 			case "script":
 				close = runScript(shmCtx)
 			case "export":
 				close = exportUpdated(shmCtx)
 			case "obj":
-				close = importObj(shmCtx, i)
+				close = importObj(shmCtx, i, needsLink)
 				i += 1
+			case "needsLink":
+				err = stucLib.stucBlenderSceneExportBool(
+					shmCtx,
+					stuc.ShmDesc.BOOL.value,
+					ctypes.c_bool(needsLink[0])
+				)
+				if err != 1:
+					raise Exception()
 			case _:
 				raise Exception("invalid mode string")
 		if close:
@@ -347,6 +358,10 @@ def linkCache(context: bpy.types.Context, filepath: str) -> None:
 		create_liboverrides = True
 	)
 	with cacheLib as (dataSrc, dataDest):
+		if stucCol:
+			for obj in stucCol.objects:
+				if obj.name not in dataSrc.objects:
+					stucCol.objects.unlink(obj)
 		dataDest.objects = [
 			name for name in dataSrc.objects if
 			".Stuc" in name and (not stucCol or not name in stucCol.objects)

@@ -692,7 +692,7 @@ class STUC_OT_StucSceneCache(bpy.types.Operator):
 			utils.sendMode(shmCtxPtr, "clean")
 			if self.export:
 				sceneExportToDisk(shmCtxPtr, context)
-			if context.scene.stuc.cacheScript:#type:ignore
+			if context.scene.stuc.runCacheScript:#type:ignore
 				runCacheScript(shmCtxPtr, context)
 			err = stucLib.stucBlenderSceneExportDestroy(shmCtxPtr)
 			shmClient.wait(32)

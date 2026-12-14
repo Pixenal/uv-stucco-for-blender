@@ -322,6 +322,7 @@ class PixioShmCtx(ctypes.Structure):
 	_fields_ = [
 		("pFile", ctypes.c_void_p),
 		("pBuf", ctypes.c_void_p),
+		("pMutex", ctypes.c_void_p),
 		("name", ctypes.c_byte * 40),
 		("blockSize", ctypes.c_int32)
 	]

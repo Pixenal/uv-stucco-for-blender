@@ -322,7 +322,14 @@ PixErr stucBlenderCrcFromTarget(
 	crc64Contrib(pCrc, sizeof(pMapArr->count), &pMapArr->count);
 	for (I32 i = 0; i < pMapArr->count; ++i) {
 		const StucMapArrEntry *pEntry = pMapArr->pArr + i;
-		crc64Contrib(pCrc, sizeof(pEntry->map), &pEntry->map);
+		const char *pName = NULL;
+		err = stucMapNameGet(&stucCtx, pEntry->map.ptr, &pName);
+		PIX_ERR_RETURN_IFNOT(err, "");
+		crc64Contrib(pCrc, strnlen(pName, pixioPathMaxGet()), pName);
+		F64 timestamp = .0;
+		err = stucMapTimestampGet(&stucCtx, pEntry->map.ptr, &timestamp);
+		PIX_ERR_RETURN_IFNOT(err, "");
+		crc64Contrib(pCrc, sizeof(timestamp), &timestamp);
 		crc64Contrib(pCrc, sizeof(pEntry->matIdx), &pEntry->matIdx);
 		crc64Contrib(pCrc, sizeof(pEntry->receiveLen), &pEntry->receiveLen);
 		crc64Contrib(pCrc, sizeof(pEntry->wScale), &pEntry->wScale);

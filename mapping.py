@@ -266,7 +266,7 @@ def pushMappingJobToQueue(
 		if err != 1:
 			raise Exception()
 		print(f"export - cacheUpToDate is {cacheUpToDate.value}")
-		if cacheUpToDate.value:
+		if cacheUpToDate.value and not context.scene.stuc.forceUpdateCache:#type:ignore
 			return False
 	elif isTargetCrcEqual(target, info, crc) and not force:
 		return False

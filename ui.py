@@ -92,6 +92,7 @@ class STUC_PT_Stuc(StucParentPanel, bpy.types.Panel):
 		col0 = self.layout.column()
 		op = col0.operator("stuc.scene_cache", icon = 'EXPORT')
 		op.export = context.scene.stuc.cacheExport#type:ignore
+		col0.prop(context.scene.stuc, "forceUpdateCache")#type:ignore
 		col0.prop(context.scene.stuc, "runCacheScript")#type:ignore
 		col1 = col0.column()
 		col1.enabled = context.scene.stuc.runCacheScript#type:ignore

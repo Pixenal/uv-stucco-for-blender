@@ -309,6 +309,7 @@ class StucProperties(bpy.types.PropertyGroup):
 	)#type:ignore
 	runCacheScript : bpy.props.BoolProperty(name = "Run Script", default = False)#type:ignore
 	cacheScript : bpy.props.PointerProperty(name = "Cache Script", type = bpy.types.Text)#type:ignore
+	forceUpdateCache : bpy.props.BoolProperty(name = "Force Update All", default = False)#type:ignore
 	
 class StucCommonAttribTableEntry(bpy.types.PropertyGroup):
 	mat : bpy.props.PointerProperty(type = bpy.types.Material)#type:ignore
